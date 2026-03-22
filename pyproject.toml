@@ -1,0 +1,41 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "droid-rag"
+version = "0.1.0"
+description = "RAG System for Android Project with MCP Server integration"
+requires-python = ">=3.10"
+dependencies = [
+    "chromadb",
+    "sentence-transformers",
+    "mcp",
+    "tree-sitter>=0.21,<0.22",
+    "tree-sitter-languages",
+    "gitpython",
+    "pyyaml",
+    "click",
+    "torch",
+    "filelock",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "pytest-benchmark",
+]
+
+[project.scripts]
+rag = "droid_rag.cli.commands:cli"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/droid_rag"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "unit: Unit tests",
+    "integration: Integration tests",
+    "benchmark: Performance benchmarks",
+]

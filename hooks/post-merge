@@ -1,0 +1,19 @@
+#!/bin/bash
+# Post-merge hook for Droid RAG incremental update (C-7.1 - C-7.4)
+#
+# This hook runs after 'git pull' (merge) completes.
+# It triggers incremental re-indexing only on the 'develop' branch.
+
+BRANCH=$(git rev-parse --abbrev-ref HEAD)
+
+if [ "$BRANCH" != "develop" ]; then
+    exit 0
+fi
+
+echo "[droid-rag] Post-merge on develop — running incremental update..."
+
+# __RAG_BIN__ is replaced by 'rag setup' with the actual path to the rag executable
+RAG_BIN="__RAG_BIN__"
+
+# Run the update command; don't block the git operation on failure
+"$RAG_BIN" update 2>&1 || echo "[droid-rag] Update failed, run 'rag index' manually."

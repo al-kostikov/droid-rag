@@ -1,0 +1,208 @@
+plan:
+  name: "RAG System for Android Project"
+  phases:
+    - id: phase-1
+      name: "Project Scaffolding & Configuration"
+      description: "Set up project structure, dependencies, configuration, and shared data models"
+      tasks:
+        - id: task-1.1
+          name: "Create project structure and pyproject.toml"
+          description: "Create the directory layout per C-1.1: src/droid_rag/ with indexer/, storage/, mcp_server/, cli/ subpackages (each with __init__.py), hooks/, config/, tests/. Set up pyproject.toml with hatchling backend, src/ as package root, all dependencies from C-3.2, and CLI entry point for 'rag' command."
+          artifact: "pyproject.toml, src/droid_rag/__init__.py, all subpackage __init__.py files"
+          depends_on: []
+          validation: "'pip install -e .' succeeds and 'python -c \"import droid_rag\"' works"
+        - id: task-1.2
+          name: "Create default configuration file"
+          description: "Create config/default.yaml with all fields from C-6 (project_path, branch, supported_extensions, skip_patterns, chunk_size_tokens, embedding_model, embedding_batch_size, device, chroma_db_path, collection_name, log_level, lock_file_path). Implement config loader in src/droid_rag/config.py using pyyaml and pathlib."
+          artifact: "config/default.yaml, src/droid_rag/config.py"
+          depends_on: [task-1.1]
+          validation: "Config loader reads default.yaml and returns a dataclass/dict with all expected fields; unit test passes"
+        - id: task-1.3
+          name: "Define Chunk data model"
+          description: "Create src/droid_rag/models.py with a Chunk dataclass per C-2.9. Include all core fields (id, content, file_path, line_start, line_end, module, language, chunk_type, file_type, author, last_modified) and context fields (package_name, imports, class_names, function_names, interface_names). Add serialization methods for ChromaDB compatibility (comma-joined lists per C-2.9 note)."
+          artifact: "src/droid_rag/models.py"
+          depends_on: [task-1.1]
+          validation: "Chunk dataclass instantiates correctly; serialization/deserialization round-trips preserve data; unit test passes"
+        - id: task-1.4
+          name: "Set up logging infrastructure"
+          description: "Configure structured logging per C-3.7 and C-4.5 using stdlib logging module. Log level configurable from config. Create a logger setup utility that all modules use. No print() statements per C-4.10."
+          artifact: "src/droid_rag/logging_setup.py"
+          depends_on: [task-1.2]
+          validation: "Logging outputs structured messages with context; log level changes based on config"
+        - id: task-1.5
+          name: "Create test fixtures"
+          description: "Create tests/fixtures/ with a minimal Android project per C-5.4: 2-3 Kotlin files with classes/functions/imports, 1 Java file, 1 build.gradle.kts, 1 AndroidManifest.xml, 1 README.md. Initialize as a git repo fixture for git blame tests."
+          artifact: "tests/fixtures/ directory with sample files"
+          depends_on: [task-1.1]
+          validation: "Fixture directory contains all required file types; files have realistic content with classes, functions, imports"
+        - id: task-1.6
+          name: "Set up pytest configuration"
+          description: "Configure pytest in pyproject.toml with markers for unit, integration, benchmark per C-5.9. Set up conftest.py with tmp_path usage per C-5.12. Add .gitignore entries for .rag/ directory per C-1.9."
+          artifact: "tests/conftest.py, .gitignore updates, pytest config in pyproject.toml"
+          depends_on: [task-1.1, task-1.5]
+          validation: "'pytest --co' discovers test structure; markers are registered; .rag/ is in .gitignore"
+      checkpoint:
+        description: "Review project foundation before implementing business logic"
+        criteria:
+          - "pip install -e . succeeds"
+          - "All subpackages importable"
+          - "Config loads correctly"
+          - "Chunk model defined with all required fields"
+          - "Test fixtures present and realistic"
+          - "pytest runs with no errors (empty test suite)"
+
+    - id: phase-2
+      name: "Indexing Pipeline"
+      description: "Implement file parsing, code-aware chunking, and embedding generation"
+      tasks:
+        - id: task-2.1
+          name: "Implement FileParser"
+          description: "Create src/droid_rag/indexer/parser.py with FileParser class per C-2.1. Detect supported file types from config. Skip binary/invalid-encoding files with logging. Extract metadata: file_path, module name (walk up to find build.gradle per C-2.15), class/function/interface names, imports. Module detection: find nearest parent dir with build.gradle[.kts], default to 'root'."
+          artifact: "src/droid_rag/indexer/parser.py"
+          depends_on: [task-1.2, task-1.3, task-1.4]
+          validation: "Unit tests pass: parses Kotlin/Java fixtures extracting correct metadata; skips binary files; detects module correctly"
+        - id: task-2.2
+          name: "Implement CodeChunker"
+          description: "Create src/droid_rag/indexer/chunker.py with CodeChunker class per C-2.2. Use tree-sitter with tree-sitter-languages for AST-based chunking of .kt and .java files (split by class/function/interface). XML-aware chunking using xml.etree.ElementTree. Text-based fallback for .md, .yaml, configs. Preserve context (file path, package, imports) in every chunk. Configurable chunk size (default ~512 tokens). Stream large files >10K lines."
+          artifact: "src/droid_rag/indexer/chunker.py"
+          depends_on: [task-1.2, task-1.3]
+          validation: "Unit tests pass: Kotlin/Java files chunked at class/function boundaries; XML split by elements; context preserved in chunks; large file doesn't cause OOM; chunk size respects config"
+        - id: task-2.3
+          name: "Implement Embedder"
+          description: "Create src/droid_rag/indexer/embedder.py with Embedder class per C-2.3. Wrap sentence-transformers model loading. Auto-detect MPS on Apple Silicon, fallback to CPU with log notice. Catch OutOfMemoryError with user-friendly message. Batch embedding support with configurable batch_size. Model name from config."
+          artifact: "src/droid_rag/indexer/embedder.py"
+          depends_on: [task-1.2, task-1.4]
+          validation: "Unit tests pass: device selection works (mock MPS/CPU); OOM handling tested; embeddings generated for sample texts with correct dimensions"
+        - id: task-2.4
+          name: "Write unit tests for indexer components"
+          description: "Create tests/indexer/ with test_parser.py, test_chunker.py, test_embedder.py. Cover all AC from sections 1 and 3 of acceptance criteria. Mock embedding model per C-5.5. Use fixtures from tests/fixtures/. Use tmp_path for all file I/O per C-5.12."
+          artifact: "tests/indexer/test_parser.py, tests/indexer/test_chunker.py, tests/indexer/test_embedder.py"
+          depends_on: [task-2.1, task-2.2, task-2.3, task-1.5]
+          validation: "All unit tests pass; coverage >=80% for indexer package"
+      checkpoint:
+        description: "Review indexing pipeline before building storage layer"
+        criteria:
+          - "FileParser correctly extracts metadata from all supported file types"
+          - "CodeChunker produces AST-aligned chunks for Kotlin/Java"
+          - "Embedder handles device selection and OOM gracefully"
+          - "All indexer unit tests pass"
+          - "Edge cases covered: binary files, invalid encoding, large files"
+
+    - id: phase-3
+      name: "Storage & Incremental Update"
+      description: "Implement ChromaDB storage, incremental update logic, and file locking"
+      tasks:
+        - id: task-3.1
+          name: "Implement ChromaStore"
+          description: "Create src/droid_rag/storage/chroma_store.py with ChromaStore class per C-2.4. Initialize ChromaDB in embedded mode only (no server, C-2.12). Methods: add_chunks (batch upsert with embeddings), delete_by_file, delete_by_module, query_semantic (with optional metadata filters), query_by_metadata. Store Chunk fields as ChromaDB metadata (lists as comma-separated strings). Return clear error when DB unavailable. Storage path and collection name from config."
+          artifact: "src/droid_rag/storage/chroma_store.py"
+          depends_on: [task-1.2, task-1.3]
+          validation: "Unit tests pass: CRUD operations work; metadata filtering returns correct results; unavailable DB returns error message; uses tmp_path"
+        - id: task-3.2
+          name: "Implement incremental update logic"
+          description: "Create src/droid_rag/indexer/updater.py implementing incremental update per C-2.7. Use git diff --name-only ORIG_HEAD HEAD to find changed files. Delete stale chunks for modified/deleted files. Add new chunks for new/modified files. Handle module deletions. No-op when no supported files changed. Integrate with FileParser, CodeChunker, Embedder, and ChromaStore."
+          artifact: "src/droid_rag/indexer/updater.py"
+          depends_on: [task-2.1, task-2.2, task-2.3, task-3.1]
+          validation: "Unit tests pass: correctly handles new, modified, deleted files and modules; no-op on no changes; uses mocked git diff"
+        - id: task-3.3
+          name: "Implement file lock for concurrency"
+          description: "Create src/droid_rag/locking.py using filelock library per C-3.8. Wrap indexing operations with lock acquisition. Second process detects lock, skips, logs warning per C-2.8. Handle KeyboardInterrupt: release lock, log message, exit clean per C-2.16. Lock file path from config."
+          artifact: "src/droid_rag/locking.py"
+          depends_on: [task-1.2, task-1.4]
+          validation: "Unit tests pass: lock prevents concurrent execution; second process skips with warning; Ctrl+C releases lock"
+        - id: task-3.4
+          name: "Write unit tests for storage and update"
+          description: "Create tests/storage/test_chroma_store.py and tests/indexer/test_updater.py. Cover AC sections 2 and 5. Test add/delete/query with metadata filters. Test incremental update scenarios (new/modified/deleted files, module deletion, no-op). Test file lock concurrency. Use tmp_path, mock embeddings."
+          artifact: "tests/storage/test_chroma_store.py, tests/indexer/test_updater.py, tests/test_locking.py"
+          depends_on: [task-3.1, task-3.2, task-3.3]
+          validation: "All unit tests pass; coverage >=80% for storage package and updater"
+      checkpoint:
+        description: "Review storage and update logic before building user-facing interfaces"
+        criteria:
+          - "ChromaDB works in embedded mode with all CRUD operations"
+          - "Metadata filtering works correctly"
+          - "Incremental update handles all file change scenarios"
+          - "File lock prevents concurrent indexing"
+          - "All storage and update unit tests pass"
+
+    - id: phase-4
+      name: "MCP Server & CLI"
+      description: "Implement MCP server with all seven tools and CLI with all six commands"
+      tasks:
+        - id: task-4.1
+          name: "Implement MCP server with all tools"
+          description: "Create src/droid_rag/mcp_server/server.py per C-2.5. Use official mcp Python SDK with stdio transport per C-8.1. Expose exactly 7 tools: search_code (semantic search), find_class (by name), find_function (by name), find_module (structure/files), find_dependencies (imports or gradle deps), search_by_metadata (filter by author/type/etc), get_file_context (full file context). Every response includes file_path and line_number per C-2.5. Empty results return empty set, not error. Load ChromaDB and embedding model once at startup per C-8.4. Clear parameter descriptions for discoverability per C-8.5."
+          artifact: "src/droid_rag/mcp_server/server.py"
+          depends_on: [task-3.1, task-2.3]
+          validation: "Unit tests pass: each tool returns correct format; empty results handled; server starts without error"
+        - id: task-4.2
+          name: "Implement CLI commands"
+          description: "Create src/droid_rag/cli/commands.py with Click framework per C-2.6. Six commands: 'rag index' (full indexation), 'rag reindex' (drop and rebuild), 'rag update' (manual incremental), 'rag status' (index stats), 'rag setup' (create .rag/, install git hook, validate deps), 'rag serve' (start MCP server via stdio). All commands use file lock. Use click.echo for CLI output per C-4.10. Handle KeyboardInterrupt per C-2.16."
+          artifact: "src/droid_rag/cli/commands.py"
+          depends_on: [task-3.1, task-3.2, task-3.3, task-2.1, task-2.2, task-2.3]
+          validation: "'rag --help' shows all 6 commands; 'rag index' runs on fixture project; 'rag status' reports stats"
+        - id: task-4.3
+          name: "Implement git hook"
+          description: "Create hooks/post-merge shell script per C-7.1-C-7.4. Check current branch is 'develop' before proceeding. Invoke 'rag update'. Make executable. 'rag setup' command installs hook by copying/symlinking to target project's .git/hooks/post-merge."
+          artifact: "hooks/post-merge"
+          depends_on: [task-4.2]
+          validation: "Hook script is valid bash; branch check logic correct; 'rag setup' installs hook to target .git/hooks/"
+        - id: task-4.4
+          name: "Write MCP server tests"
+          description: "Create tests/mcp_server/test_server.py. Test each of the 7 tools returns correct results with file_path and line_number per AC section 4. Test empty result cases. Test server initialization. Mock embeddings per C-5.5. Use indexed fixture data."
+          artifact: "tests/mcp_server/test_server.py"
+          depends_on: [task-4.1, task-1.5]
+          validation: "All MCP server tests pass; each tool tested for happy path and edge cases"
+        - id: task-4.5
+          name: "Write CLI tests"
+          description: "Create tests/cli/test_commands.py. Test all 6 CLI commands using Click's CliRunner. Test 'rag index' on fixture project. Test 'rag setup' creates directory and installs hook. Test 'rag status' output format. Use tmp_path."
+          artifact: "tests/cli/test_commands.py"
+          depends_on: [task-4.2, task-4.3]
+          validation: "All CLI tests pass; each command tested"
+      checkpoint:
+        description: "Review MCP server and CLI before final integration"
+        criteria:
+          - "All 7 MCP tools work correctly and return file_path + line_number"
+          - "All 6 CLI commands functional"
+          - "Git hook checks branch and triggers update"
+          - "MCP server starts via stdio transport"
+          - "All MCP and CLI tests pass"
+
+    - id: phase-5
+      name: "Integration Testing & Final Validation"
+      description: "End-to-end integration tests, performance validation, and Claude Code integration setup"
+      tasks:
+        - id: task-5.1
+          name: "Write integration tests"
+          description: "Create tests/integration/test_end_to_end.py per C-5.3. Test full pipeline: rag index on fixture project -> query via each MCP tool -> verify results contain expected code with paths and line numbers. Test incremental update: modify fixture, run update, verify index reflects changes. All tests use tmp_path, no network, no real Android project per C-5.10-C-5.11."
+          artifact: "tests/integration/test_end_to_end.py"
+          depends_on: [task-4.1, task-4.2]
+          validation: "All integration tests pass; end-to-end flow verified"
+        - id: task-5.2
+          name: "Performance benchmarks"
+          description: "Create tests/benchmarks/test_performance.py per C-5.7. Benchmark full index time on fixture project (target <10min extrapolated for 500+ files per AC-6.1). Benchmark single query response time (target <3s per AC-6.3). Benchmark incremental update (target <30s per AC-6.2). Use pytest-benchmark or simple timing. Mark with benchmark marker."
+          artifact: "tests/benchmarks/test_performance.py"
+          depends_on: [task-5.1]
+          validation: "Benchmarks run and report timing; results within acceptable ranges for fixture size"
+        - id: task-5.3
+          name: "Create Claude Code MCP configuration"
+          description: "Document the MCP server configuration for Claude Code per C-8.2-C-8.3. Create example .claude/settings.json snippet. Verify server starts with 'python -m droid_rag.mcp_server.server' and responds to MCP protocol. Test that Claude Code can discover all 7 tools."
+          artifact: "Example MCP configuration documented, server entry point verified"
+          depends_on: [task-4.1]
+          validation: "Server starts via 'python -m droid_rag.mcp_server.server'; MCP protocol handshake succeeds"
+        - id: task-5.4
+          name: "Final validation against acceptance criteria"
+          description: "Run full test suite (unit + integration). Verify all 7 acceptance criteria from requirements.md §10 are met: (1) rag index indexes codebase, (2) MCP server starts, (3) semantic search works, (4) find class/function works, (5) post-merge hook triggers update, (6) incremental update handles add/modify/delete, (7) all tools return paths and line numbers."
+          artifact: "All tests passing, acceptance criteria checklist complete"
+          depends_on: [task-5.1, task-5.2, task-5.3]
+          validation: "pytest runs all tests green; each of the 7 acceptance criteria verified"
+      checkpoint:
+        description: "Final review before delivery"
+        criteria:
+          - "All unit, integration, and benchmark tests pass"
+          - "All 7 acceptance criteria from requirements.md §10 verified"
+          - "MCP server integrates with Claude Code"
+          - "Performance within specified bounds"
+          - "No hardcoded values - all config from default.yaml"
+          - "No print() statements - all logging via stdlib logging"
+          - "Code coverage >=80% for src/"

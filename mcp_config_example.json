@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "droid-rag": {
+      "command": "python",
+      "args": ["-m", "droid_rag.mcp_server"],
+      "env": {
+        "DROID_RAG_CONFIG": "/path/to/your/android-project/rag_config.yaml"
+      }
+    }
+  }
+}

@@ -1,0 +1,44 @@
+# Target project
+project_path: "/path/to/your/android-project"
+branch: "develop"
+
+# Indexing
+supported_extensions:
+  - ".kt"
+  - ".java"
+  - ".xml"
+  - ".gradle"
+  - ".gradle.kts"
+  - ".properties"
+  - ".pro"
+  - ".yml"
+  - ".yaml"
+  - ".md"
+  - ".txt"
+  - ".rst"
+
+skip_patterns:
+  - "build/"
+  - ".gradle/"
+  - ".idea/"
+  - "*.apk"
+  - "*.so"
+  - "*.png"
+  - "*.jpg"
+
+chunk_size_tokens: 512
+
+# Embeddings
+embedding_model: "all-MiniLM-L6-v2"
+embedding_batch_size: 32
+device: "auto"  # "auto" = MPS if available, else CPU | "mps" | "cpu"
+
+# Storage
+chroma_db_path: ".rag/chroma_db"
+collection_name: "android_codebase"
+
+# Logging
+log_level: "INFO"
+
+# Lock
+lock_file_path: ".rag/indexing.lock"
